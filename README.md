@@ -2,7 +2,7 @@
 
 # BenzAI 5/7 : générer des molécules avec des pentagones et des heptagones
 
-Par [Amy](https://amalbrhm.github.io/) · extension du logiciel [BenzAI](https://github.com/benzAI-team/BenzAI) · Java, [Choco Solver](https://choco-solver.org/), JavaFX.
+Par [Amy](https://amalbrhm.github.io/) · stage 2025, Aix-Marseille Université · extension du logiciel [BenzAI](https://github.com/benzAI-team/BenzAI) · Java, [Choco Solver](https://choco-solver.org/), JavaFX.
 
 **BenzAI** énumère les *benzénoïdes*, des molécules planes faites d'hexagones de carbone, à partir de critères choisis par le chimiste. Ce projet lui ajoute un cas que les hexagones seuls ne couvrent pas : remplacer des paires d'hexagones voisins par un **pentagone** et un **heptagone**. L'exemple le plus simple transforme le naphtalène en azulène, de même formule C₁₀H₈.
 
