@@ -1,11 +1,11 @@
 <project xmlns="http://maven.apache.org/POM/4.0.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
-  <modelVersion>4.0.0</modelVersion>
-  <groupId>BenzAI-team</groupId>
-  <artifactId>BenzAI</artifactId>
+	<modelVersion>4.0.0</modelVersion>
+	<groupId>BenzAI-team</groupId>
+	<artifactId>BenzAI</artifactId>
   <version>1.0.0-SNAPSHOT</version>
   <description>test</description>
   <packaging>jar</packaging>
-
+  
   <build>
     <plugins>
       <plugin>
@@ -30,8 +30,7 @@
           </execution>
         </executions>
         <configuration>
-          <mainClass>application.Launcher
-          </mainClass>
+          <mainClass>${exec.mainClass}</mainClass>
         </configuration>
       </plugin>
 
@@ -48,7 +47,7 @@
             <configuration>
               <transformers>
                 <transformer implementation="org.apache.maven.plugins.shade.resource.ManifestResourceTransformer">
-                  <mainClass>application.Launcher</mainClass>
+                    <mainClass>application.Launcher</mainClass>
                 </transformer>
               </transformers>
             </configuration>
@@ -56,22 +55,23 @@
         </executions>
       </plugin>
     </plugins>
-
+        
     <resources>
       <resource>
         <targetPath>resources/</targetPath>
         <directory>./src/main/resources/</directory>
       </resource>
     </resources>
-
+    
   </build>
-
+  
   <properties>
+    <exec.mainClass>application.Launcher</exec.mainClass>
     <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
     <project.reporting.outputEncoding>UTF-8</project.reporting.outputEncoding>
   </properties>
 
-  <dependencies>
+  <dependencies>    
     <dependency>
       <groupId>org.choco-solver</groupId>
       <artifactId>choco-solver</artifactId>
@@ -87,45 +87,45 @@
     <dependency>
       <groupId>org.openjfx</groupId>
       <artifactId>javafx-base</artifactId>
-      <version>25-ea+10</version>
+      <version>21.0.5</version>
     </dependency>
 
     <dependency>
       <groupId>org.openjfx</groupId>
       <artifactId>javafx-controls</artifactId>
-      <version>25-ea+10</version>
+      <version>21.0.5</version>
     </dependency>
 
     <dependency>
       <groupId>org.openjfx</groupId>
       <artifactId>javafx-graphics </artifactId>
-      <version>25-ea+10</version>
+      <version>21.0.5</version>
     </dependency>
 
     <dependency>
       <groupId>org.openjfx</groupId>
       <artifactId>javafx-fxml</artifactId>
-      <version>25-ea+10</version>
+      <version>21.0.5</version>
     </dependency>
 
     <dependency>
       <groupId>org.openjfx</groupId>
       <artifactId>javafx-web</artifactId>
-      <version>25-ea+10</version>
+      <version>21.0.5</version>
     </dependency>
 
     <dependency>
       <groupId>org.openjfx</groupId>
       <artifactId>javafx-media</artifactId>
-      <version>25-ea+10</version>
+      <version>21.0.5</version>
     </dependency>
 
     <dependency>
       <groupId>org.openjfx</groupId>
       <artifactId>javafx-swing</artifactId>
-      <version>25-ea+10</version>
+      <version>21.0.5</version>
     </dependency>
-
+ 
     <dependency>
       <groupId>com.mysql</groupId>
       <artifactId>mysql-connector-j</artifactId>
@@ -139,28 +139,28 @@
     </dependency>
 
     <dependency>
-      <groupId>commons-io</groupId>
-      <artifactId>commons-io</artifactId>
-      <version>2.18.0</version>
+        <groupId>commons-io</groupId>
+        <artifactId>commons-io</artifactId>
+        <version>2.18.0</version>
     </dependency>
 
     <dependency>
-      <groupId>org.jamon</groupId>
-      <artifactId>jamon-runtime</artifactId>
-      <version>2.4.1</version>
+        <groupId>org.jamon</groupId>
+        <artifactId>jamon-runtime</artifactId>
+        <version>2.4.1</version>
     </dependency>
 
     <dependency>
-      <groupId>org.junit.jupiter</groupId>
-      <artifactId>junit-jupiter</artifactId>
-      <version>RELEASE</version>
-      <scope>test</scope>
+        <groupId>org.junit.jupiter</groupId>
+        <artifactId>junit-jupiter</artifactId>
+        <version>5.11.4</version>
+        <scope>test</scope>
     </dependency>
 
     <dependency>
-      <groupId>org.glassfish</groupId>
-      <artifactId>jakarta.json</artifactId>
-      <version>2.0.1</version>
+        <groupId>org.glassfish</groupId>
+        <artifactId>jakarta.json</artifactId>
+        <version>2.0.1</version>
     </dependency>
   </dependencies>
 </project>

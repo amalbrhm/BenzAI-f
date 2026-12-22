@@ -13,28 +13,14 @@ public class HBoxPentagonNumberCriterion extends HBoxBoundingCriterion {
 
     @Override
     public void addPropertyExpression(ModelPropertySet modelPropertySet) {
-        if (isValid()
-                && getFieldValue().getText() != null
-                && !getFieldValue().getText().isEmpty()
-                && getOperatorChoiceBox().getValue() != null) {
-
-            System.out.println("[DEBUG] Expression ajoutée pour nbpentagons");
-
-            if (modelPropertySet.getById("nbpentagons") == null) {
-                System.err.println("[ERREUR] nbpentagons introuvable dans modelPropertySet !");
-                return;
-            }
-
-            modelPropertySet.getById("nbpentagons").addExpression(
-                    new BinaryNumericalExpression("nbpentagons",
-                            getOperatorChoiceBox().getValue(),
-                            Integer.decode(getFieldValue().getText()))
-            );
-        }
+        if (isValid())
+            modelPropertySet.getById("nbpentagons").addExpression(new BinaryNumericalExpression("nbpentagons",
+                    getOperatorChoiceBox().getValue(), Integer.decode(getFieldValue().getText())));
     }
 
+    /** Le nombre de cycles à 5 ou 7 ne borne pas la taille de la molécule. */
     @Override
     public boolean isBounding() {
-        return true;
+        return false;
     }
 }

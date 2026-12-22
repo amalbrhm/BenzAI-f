@@ -17,12 +17,15 @@ import benzenoid.Node;
 import nogood.*;
 import org.chocosolver.solver.Model;
 import org.chocosolver.solver.Solver;
-import org.chocosolver.solver.search.loop.monitors.IMonitorSolution;
+import org.chocosolver.solver.search.strategy.Search;
 import org.chocosolver.solver.search.strategy.selectors.values.IntDomainMax;
 import org.chocosolver.solver.search.strategy.selectors.values.IntDomainMin;
 import org.chocosolver.solver.search.strategy.selectors.variables.FirstFail;
 import org.chocosolver.solver.search.strategy.strategy.IntStrategy;
-import org.chocosolver.solver.variables.*;
+import org.chocosolver.solver.variables.BoolVar;
+import org.chocosolver.solver.variables.IntVar;
+import org.chocosolver.solver.variables.UndirectedGraphVar;
+import org.chocosolver.solver.variables.Variable;
 import org.chocosolver.util.objects.graphs.UndirectedGraph;
 import solution.BenzenoidSolution;
 import utils.Couple;
@@ -36,9 +39,6 @@ import java.text.DecimalFormat;
 import java.text.NumberFormat;
 import java.util.*;
 
-import static org.chocosolver.solver.search.strategy.Search.graphVarSearch;
-import static org.chocosolver.solver.search.strategy.Search.intVarSearch;
-
 public class GeneralModel {
     private Solver chocoSolver;
     private SolverResults solverResults;
@@ -50,16 +50,6 @@ public class GeneralModel {
     /*
      * Application parameters
      */
-    //ajout
-    // Variables CSP supplémentaires
-    private IntVar nbPentagonsVar;
-    private IntVar nbHeptagonsVar;
-    private GraphVar cycle57MatchingVar;
-    /* Booléens “e_uv” (une variable par arête possible du matching) */
-    private BoolVar[] pairEdgeBools;
-
-
-    //fin ajout
 
     private final int nbMaxHexagons;
 
@@ -140,16 +130,15 @@ public class GeneralModel {
 
     private boolean isInTestMode = false;
 
-    public IntVar[] getCycleVars() {
-        return cycleVars;
-    }
-
-    public void setCycleVars(IntVar[] cycleVars) {
-        this.cycleVars = cycleVars;
-    }
-
-    // NEW
+    /*
+     * Pentagons / heptagons (only used when one of the two criterions is set)
+     */
+    private IntVar nbPentagonsVar;
+    private IntVar nbHeptagonsVar;
+    private UndirectedGraphVar cycle57MatchingVar;
     private IntVar[] cycleVars;
+    private final Set<String> knownCyclePatterns = new LinkedHashSet<>();
+
     /*
      * Constructors
      */
@@ -183,31 +172,24 @@ public class GeneralModel {
         initializeVariables();
         initializeConstraints();
         buildNodesRefs();
-        System.out.print("initialisation");
+        System.out.print("");
     }
 
 
     private void initializeVariables() {
         System.out.println("00 " + nbMaxHexagons);
         nbHexagonsReifies = new BoolVar[nbMaxHexagons + 1];
-        System.out.println("------------------------c'est ca le probleme ? -------------- nbMaxHexagons = "+nbMaxHexagons);
+        System.out.println("1");
         hexagonIndicesMatrix = buildHexagonIndices();
         hexagonSparseIndicesTab = buildHexagonSparseIndices(hexagonIndicesMatrix, diameter, nbHexagonsCoronenoid);
         hexagonCompactIndicesTab = buildHexagonCompactIndices(hexagonSparseIndicesTab, diameter);
         System.out.println("2");
         UndirectedGraph GLB = BoundsBuilder.buildGLB2(this);
         GUB = BoundsBuilder.buildGUB2(this);
-        System.out.println("[DEBUG] GUB construit avec " + GUB.getNbMaxNodes() + " sommets");
-        for (int i = 0; i < GUB.getNbMaxNodes(); i++) {
-            for (int j : GUB.getNeighborsOf(i)) {
-                if (i < j) {
-                    System.out.println("  → GUB edge: " + i + " -- " + j);
-                }
-            }
-        }
-
+        //indexOutterHexagon = diameter * diameter;
         System.out.println("3");
         sideSharing = buildAdjacencyMatrix();
+
 
         benzenoidGraphVar = chocoModel.graphVar("g", GLB, GUB);
 
@@ -221,9 +203,9 @@ public class GeneralModel {
         buildNeighborIndices();
 
         nbVertices = chocoModel.intVar("nbVertices", 1, nbHexagonsCoronenoid);
+        //graphDiameter = chocoModel.intVar("diameter", 0, diameter);
 
     }
-
 
     private int[] buildHexagonSparseIndices(int[][] hexagonIndices, int diameter, int nbHexagonsCoronenoid) {
         int [] hexagonSparseIndices = new int[nbHexagonsCoronenoid];
@@ -240,7 +222,6 @@ public class GeneralModel {
         return hexagonSparseIndices;
     }
 
-
     private int[] buildHexagonCompactIndices(int[] hexagonSparseIndices, int diameter) {
         int [] hexagonCompactIndices = new int[diameter * diameter];
         Arrays.fill(hexagonCompactIndices, -1);
@@ -249,54 +230,24 @@ public class GeneralModel {
         return hexagonCompactIndices;
     }
 
-    /* ------------------------------------------------------------------ */
-    /*  Initialise toutes les contraintes du modèle                       */
-    /* ------------------------------------------------------------------ */
     private void initializeConstraints() {
-
-        /* === 1) Contraintes structurelles de base ==================== */
         chocoModel.connected(benzenoidGraphVar).post();
+        //chocoModel.diameter(benzenoidGraphVar,graphDiameter).post();
+        //chocoModel.arithm(graphDiameter, "<", nbVertices).post();
+
         ConstraintBuilder.postFillNodesConnection(this);
         ConstraintBuilder.postNoHolesOfSize1Constraint(this);
         chocoModel.nbNodes(benzenoidGraphVar, nbVertices).post();
-
-        if (applySymmetriesConstraints) {
+        if (applySymmetriesConstraints)
             nbClausesLexLead = ConstraintBuilder.postSymmetryBreakingConstraints(this);
+
+        if (hasPentagonsAndHeptagons()) {
+            Cycle57MatchingConstraint cycle57 = new Cycle57MatchingConstraint(BoundsBuilder.buildGUB2(this));
+            cycle57.setGeneralModel(this);
+            cycle57.buildVariables();
+            cycle57.postConstraints();
         }
-
-        /* === 2) Lecture des paramètres nbpentagons / nbheptagons ===== */
-        int nbPentagons  = 0;
-        int nbHeptagons  = 0;
-
-        Property pPent = modelPropertySet.getById("nbpentagons");
-        if (pPent != null && pPent.hasExpressions()) {
-            ParameterizedExpression e = (ParameterizedExpression) pPent.getExpressions().get(0);
-            String digits = e.toString().replaceAll("[^0-9]", "");
-            if (!digits.isEmpty()) nbPentagons = Integer.parseInt(digits);
-        }
-
-        Property pHept = modelPropertySet.getById("nbheptagons");
-        if (pHept != null && pHept.hasExpressions()) {
-            ParameterizedExpression e = (ParameterizedExpression) pHept.getExpressions().get(0);
-            String digits = e.toString().replaceAll("[^0-9]", "");
-            if (!digits.isEmpty()) nbHeptagons = Integer.parseInt(digits);
-        }
-
-        System.out.println("[DEBUG] nbpentagons = " + nbPentagons +
-                " | nbheptagons = " + nbHeptagons);
-
-        /* === 3) Contrainte de couplage 5/7 =========================== */
-        Cycle57MatchingConstraint fusion57 =
-                new Cycle57MatchingConstraint(BoundsBuilder.buildGUB2(this), nbPentagons, nbHeptagons);
-        fusion57.setGeneralModel(this);
-
-        System.out.println("A—FUSION : buildVariables()");
-        fusion57.buildVariables();
-
-        System.out.println("A—FUSION : postConstraints()");
-        fusion57.postConstraints();
     }
-
 
     public void addVariable(Variable variable) {
         variables.add(variable);
@@ -337,19 +288,6 @@ public class GeneralModel {
 
     public void displaySolution(Solver solver) {
 
-
-
-
-        System.out.println("===  Solution #" + indexSolution + "  ===");
-
-        /* hexagones présents */
-        System.out.print("Hexagones : ");
-        for (int i = 0; i < benzenoidVerticesBVArray.length; i++) {
-            if (benzenoidVerticesBVArray[i] != null && benzenoidVerticesBVArray[i].getValue() == 1) {
-                System.out.print(i + " ");
-            }
-        }
-        System.out.println();
         for (int index = 0; index < hexBoolVars.length; index++) {
             if (hexBoolVars[index].getValue() == 1)
                 System.out.print(index + " ");
@@ -370,8 +308,6 @@ public class GeneralModel {
 
         System.out.println(this.getProblem().getSolver().getDecisionPath());
         System.out.println(this.getProblem().getSolver().getFailCount() + " fails");
-
-        System.out.println();
     }
 
     public String buildDescription(int index) {
@@ -417,8 +353,8 @@ public class GeneralModel {
 
         for (int index = 0; index < benzenoidVerticesBVArray.length; index++) {
             if (benzenoidVerticesBVArray[index] != null && benzenoidVerticesBVArray[index].getValue() == 1) {
-                hexagonsSolutions.add(index);
-                correspondance[index] = hexagonsSolutions.size() - 1;
+                    hexagonsSolutions.add(index);
+                    correspondance[index] = hexagonsSolutions.size() - 1;
             }
         }
 
@@ -504,6 +440,8 @@ public class GeneralModel {
     }
 
     private void recordNoGoods() {
+        if (hasPentagonsAndHeptagons())
+            return; // no-goods only know the shape of a molecule, not its ring sizes
 
         ArrayList<Integer> vertices = new ArrayList<>();
         for (int i = 0; i < hexBoolVars.length; i++)
@@ -551,86 +489,24 @@ public class GeneralModel {
         }
         solution.setPattern(convertToPattern());
         noGoodRecorder = new NoGoodAllRecorder(this, solution);
-       //noGoodRecorder.record();
+        noGoodRecorder.record();
 
     }
 
     public SolverResults solve() {
         applyModelConstraints();
-        //avant :
-        //chocoModel.getSolver().setSearch(new IntStrategy(hexBoolVars, new FirstFail(chocoModel), new IntDomainMax()));
-
-        //apres ---------- stratégie de recherche ---------- */
-        BoolVar[] edgeBools = getPairEdgeBools();      // null si pas de pentagone
-
-        /* // Ancienne enumeration if (edgeBools != null) {
-
-            IntVar[] decisionVars = new IntVar[hexBoolVars.length+edgeBools.length];
-            int j = 0;
-
-            for (int i = 0; i < hexBoolVars.length; i++) {
-                decisionVars[j] = hexBoolVars[i];
-                j++;
-            }
-            for (int i = 0; i < edgeBools.length; i++) {
-                decisionVars[j] = edgeBools[i];
-                j++;
-            }
-            chocoModel.getSolver().setSearch(new IntStrategy(decisionVars, new FirstFail(chocoModel), new IntDomainMax()));
-//            chocoModel.getSolver().setSearch(
-//                    intVarSearch(new FirstFail(chocoModel), new IntDomainMax(), decisionVars)
-//            );
-            System.out.println("PASSE");
+        if (hasPentagonsAndHeptagons()) {
+            // cycle_i fixes both the shape and the ring sizes, then the pairs themselves are checked
+            chocoModel.getSolver().setSearch(
+                    Search.intVarSearch(new FirstFail(chocoModel), new IntDomainMin(), cycleVars),
+                    Search.graphVarSearch(cycle57MatchingVar));
         } else {
-            chocoModel.getSolver().setSearch(
-                    intVarSearch(new FirstFail(chocoModel), new IntDomainMax(), hexBoolVars)
-            );
-        }*/
-        IntVar[] cycleVars = getCycleVars();
-
-
-        if (hexBoolVars != null) {
-            /*IntVar[] decisionVars = new IntVar[hexBoolVars.length+cycleVars.length];
-            int j = 0;
-
-            for (int i = 0; i < hexBoolVars.length; i++) {
-                decisionVars[j] = hexBoolVars[i];
-                j++;
+            chocoModel.getSolver().setSearch(new IntStrategy(hexBoolVars, new FirstFail(chocoModel), new IntDomainMax()));
+            for (Property modelProperty : modelPropertySet) {
+                if (modelProperty.hasExpressions())
+                    ((ModelProperty) modelProperty).getConstraint().changeSolvingStrategy();
             }
-            for (int i = 0; i < cycleVars.length; i++) {
-                decisionVars[j] = cycleVars[i];
-                j++;
-            }
-
-            chocoModel.getSolver().setSearch(new IntStrategy(decisionVars, new FirstFail(chocoModel), new IntDomainMax()));
-//            chocoModel.getSolver().setSearch(
-//                    intVarSearch(new FirstFail(chocoModel), new IntDomainMax(), decisionVars)
-//            );
-*/
-            chocoModel.getSolver().setSearch(
-                    intVarSearch(new FirstFail(chocoModel), new IntDomainMin(), cycleVars)
-            );
-            System.out.println("PASSE");
-
-
         }
-        else {
-            chocoModel.getSolver().setSearch(
-                    intVarSearch(new FirstFail(chocoModel), new IntDomainMin(), cycleVars)
-            );
-
-            System.out.println("[DEBUG] Énumération uniquement sur les cycles 5/6/7");
-            //System.out.println("cycle var "+ Arrays.toString(cycleVars));
-        }
-
-
-
-
-//        for (Property modelProperty : modelPropertySet) {
-//            if (modelProperty.hasExpressions())
-//                System.out.println("ICI");
-//                ((ModelProperty) modelProperty).getConstraint().changeSolvingStrategy();
-//        }
 
         chocoSolver = chocoModel.getSolver();
         chocoSolver.limitSearch(() -> Stopper.STOP);
@@ -649,11 +525,14 @@ public class GeneralModel {
         chocoSolver.limitSearch(() -> Stopper.STOP);
         Stopper.STOP = false;
 
-        System.out.println("DEBUT SOLVEUR");
         while (chocoSolver.solve() && !generatorRun.isPaused()) {
+            if (isKnownCyclePattern())
+                continue;
             ArrayList<Integer> verticesSolution = buildVerticesSolution();
             String description = buildDescription(indexSolution);
             Benzenoid molecule = Benzenoid.buildMolecule(description, nbCrowns, indexSolution, verticesSolution);
+            if (hasPentagonsAndHeptagons())
+                molecule.setCycleSizes(buildCycleSizes());
 
             if (molecule.respectPostProcessing(modelPropertySet)) {
                 solverResults.addMolecule(molecule);
@@ -669,66 +548,8 @@ public class GeneralModel {
 
                 solverResults.addSolution(solverSolution, description, nbCrowns);
                 solverResults.addVerticesSolution(verticesSolution);
-                 cycleVars = getCycleVars();
-
-                BoolVar[] xVars = getHexBoolVars(); // x_i
-                int[] gubToCompact = getHexagonCompactIndicesTab();
-                System.out.println("compactes indices "+ Arrays.toString(getHexagonCompactIndicesTab()));
-                System.out.println("===  Types de cycles (corrects) ===");
-                for (int gub = 0; gub < cycleVars.length; gub++) {
-                    if (xVars[gub] != null && xVars[gub].getValue() == 1) {
-                        int compact = gubToCompact[gub];
-                            int val = cycleVars[gub].getValue();
-                            System.out.println("Hexagone compact " + compact + " → cycle = " + val);
-
-                    }
-                }
-
 
                 displaySolution(chocoSolver);
-
-                /* ------------------------------------------------------------------ */
-                /*  Affichage clair des hexagones et de la paire 5/7                  */
-                /* ------------------------------------------------------------------ */
-
-                System.out.println();
-
-                /* paire 5/7 : on lit LA VALEUR COMPLETE du GraphVar */
-
-                /*System.out.print("Paire 5/7 : ");
-                if (edgeBools == null) {
-                    System.out.println("— aucune (pentagone non demandé) —");
-                } else {
-                    boolean printed = false;
-                    for (BoolVar e : edgeBools)
-                        if (e.getValue() == 1) {
-                            String[] ids = e.getName().substring(5).split("_"); // "pair_u_v"
-                            System.out.print("(" + ids[0] + " – " + ids[1] + ") ");
-                            printed = true;
-                        }
-                    if (!printed) System.out.print("— impossible —");
-                    System.out.println();
-                }*/
-
-                /*GraphVar fusionVar = getCycle57MatchingVar();
-                if (fusionVar != null) {
-                    System.out.println("=== Paires à fusionner (5/7) dans cette solution avec graphe fusion = "+fusionVar
-                            + "=================== ");
-
-                    UndirectedGraph valueGraph = (UndirectedGraph) fusionVar.getValue();
-                    for (int i = 0; i < valueGraph.getNbMaxNodes(); i++) {
-                        System.out.println("1");
-                        for (int j : valueGraph.getNeighborsOf(i)) {
-                            System.out.println("22");
-                            if (i < j) {
-                                System.out.println("333");
-                                System.out.println(" → Fusion entre " + i + " et " + j);
-                            }
-                        }
-                    }
-                    System.out.println("=====================================");
-                }*/
-
 
                 if (verbose) {
 
@@ -745,8 +566,6 @@ public class GeneralModel {
                 indexSolution++;
             }
         }
-        System.out.println("FIN SOLVEUR");
-        System.out.println("nbSolutions = " + indexSolution);
 
         long end = System.currentTimeMillis();
         long time = end - begin;
@@ -763,7 +582,6 @@ public class GeneralModel {
         solverResults.setNogoodsFragments();
         System.out.println("------");
         displayDegrees();
-
         return solverResults;
 
 
@@ -1293,6 +1111,8 @@ public class GeneralModel {
     public void resume() {
 
         while (chocoSolver.solve() && !generatorRun.isPaused()) {
+            if (isKnownCyclePattern())
+                continue;
 
             Platform.runLater(() -> nbTotalSolutions.set(nbTotalSolutions.get() + 1));
 
@@ -1653,32 +1473,93 @@ public class GeneralModel {
     public void setInTestMode(boolean inTestMode) {
         isInTestMode = inTestMode;
     }
-    // ajout
-    public void setCycle57MatchingVar(GraphVar matchingVar) {
-        this.cycle57MatchingVar = matchingVar;
+
+    /***
+     * @return true if the number of pentagons or heptagons is constrained
+     */
+    private boolean hasPentagonsAndHeptagons() {
+        return modelPropertySet.has("nbpentagons") || modelPropertySet.has("nbheptagons");
+    }
+
+    /***
+     * No-goods cannot be used with pentagons and heptagons, so solutions that are equal up to a
+     * translation, rotation or reflection are filtered here.
+     */
+    private boolean isKnownCyclePattern() {
+        return hasPentagonsAndHeptagons() && !knownCyclePatterns.add(CyclePattern.canonicalKey(buildCycleCells()));
+    }
+
+    /***
+     * @return a triplet {column, line, ring size} for each ring of the current solution
+     */
+    private int[][] buildCycleCells() {
+        ArrayList<int[]> cells = new ArrayList<>();
+        for (int i = 0; i < cycleVars.length; i++) {
+            if (cycleVars[i].getValue() != 0) {
+                int sparseIndex = hexagonSparseIndicesTab[i];
+                cells.add(new int[]{sparseIndex % diameter, sparseIndex / diameter, cycleVars[i].getValue()});
+            }
+        }
+        return cells.toArray(new int[0][]);
+    }
+
+    /***
+     * Ring sizes in the order of the rings of the molecule. GraphCoordFileBuilder numbers the rings
+     * with a breadth-first walk from the first occupied cell, not in the order of the grid.
+     */
+    private int[] buildCycleSizes() {
+        ArrayList<Integer> remaining = new ArrayList<>();
+        for (int i = 0; i < cycleVars.length; i++)
+            if (cycleVars[i].getValue() != 0)
+                remaining.add(i);
+
+        ArrayList<Integer> walk = new ArrayList<>();
+        walk.add(remaining.remove(0));
+        for (int current = 0; current < walk.size(); current++) {
+            int cell = hexagonSparseIndicesTab[walk.get(current)];
+            for (Iterator<Integer> it = remaining.iterator(); it.hasNext(); ) {
+                int candidate = it.next();
+                if (sharesSide(cell, hexagonSparseIndicesTab[candidate])) {
+                    walk.add(candidate);
+                    it.remove();
+                }
+            }
+        }
+        return walk.stream().mapToInt(i -> cycleVars[i].getValue()).toArray();
+    }
+
+    /***
+     * @return the solutions found with pentagons and heptagons, one line "column,line:size ..." each
+     */
+    public Set<String> getCyclePatterns() {
+        return Collections.unmodifiableSet(knownCyclePatterns);
+    }
+
+    public IntVar[] getCycleVars() {
+        return cycleVars;
+    }
+
+    public void setCycleVars(IntVar[] cycleVars) {
+        this.cycleVars = cycleVars;
+    }
+
+    public void setCycle57MatchingVar(UndirectedGraphVar cycle57MatchingVar) {
+        this.cycle57MatchingVar = cycle57MatchingVar;
     }
 
     public IntVar getNbPentagonsVar() {
         return nbPentagonsVar;
     }
 
-    public IntVar getNbHeptagonsVar() {
-        return nbHeptagonsVar;
-    }
-
-    public GraphVar getCycle57MatchingVar() {
-        return cycle57MatchingVar;
-    }
-
     public void setNbPentagonsVar(IntVar nbPentagonsVar) {
         this.nbPentagonsVar = nbPentagonsVar;
+    }
+
+    public IntVar getNbHeptagonsVar() {
+        return nbHeptagonsVar;
     }
 
     public void setNbHeptagonsVar(IntVar nbHeptagonsVar) {
         this.nbHeptagonsVar = nbHeptagonsVar;
     }
-    public void setPairEdgeBools(BoolVar[] arr) { this.pairEdgeBools = arr; }
-    public BoolVar[] getPairEdgeBools()         { return pairEdgeBools; }
-
-    // fin ajout
 }

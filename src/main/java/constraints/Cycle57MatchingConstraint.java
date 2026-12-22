@@ -2,156 +2,104 @@ package constraints;
 
 import generator.GeneralModel;
 import org.chocosolver.solver.Model;
+import org.chocosolver.solver.constraints.Constraint;
 import org.chocosolver.solver.variables.BoolVar;
 import org.chocosolver.solver.variables.IntVar;
 import org.chocosolver.solver.variables.UndirectedGraphVar;
 import org.chocosolver.util.objects.graphs.UndirectedGraph;
 import org.chocosolver.util.objects.setDataStructures.SetType;
 
-import java.util.*;
-
+/**
+ * Remplacement de paires d'hexagones adjacents par des paires pentagone / heptagone.
+ *
+ * Les paires forment un couplage (matching) du graphe des hexagones : un hexagone appartient
+ * à une paire au plus. Chaque cellule i de la grille porte une variable cycle_i :
+ *   0 = cellule vide, 5 = pentagone, 6 = hexagone, 7 = heptagone.
+ */
 public class Cycle57MatchingConstraint extends BenzAIConstraint {
 
     private final UndirectedGraph gubGraph;
-    private final int targetPentagons;
-    private final int targetHeptagons;
 
     private UndirectedGraphVar matchingVar;
-    private IntVar nbPent;
-    private IntVar nbHept;
+    private IntVar nbPentagons;
+    private IntVar nbHeptagons;
 
-    public Cycle57MatchingConstraint(UndirectedGraph gub, int nbPentagons, int nbHeptagons) {
+    /** @param gub graphe de toutes les cellules de la grille et de leurs adjacences */
+    public Cycle57MatchingConstraint(UndirectedGraph gub) {
         this.gubGraph = gub;
-        this.targetPentagons = nbPentagons;
-        this.targetHeptagons = nbHeptagons;
     }
 
     @Override
     public void buildVariables() {
-        GeneralModel gm = getGeneralModel();
-        Model m = gm.getChocoModel();
-
+        GeneralModel generalModel = getGeneralModel();
+        Model model = generalModel.getChocoModel();
         int n = gubGraph.getNbMaxNodes();
 
-        // 1. Graphe de matching 5/7
-        UndirectedGraph lb = new UndirectedGraph(m, n, SetType.LINKED_LIST, false);
-        matchingVar = m.graphVar("cycle57Pairs", lb, gubGraph);
-        gm.setCycle57MatchingVar(matchingVar);
+        UndirectedGraph emptyGraph = new UndirectedGraph(model, n, SetType.LINKED_LIST, false);
+        matchingVar = model.graphVar("cycle57Pairs", emptyGraph, gubGraph);
+        generalModel.setCycle57MatchingVar(matchingVar);
 
-        // 2. Booléens pour les arêtes sélectionnées
-        List<BoolVar> edgeBools = new ArrayList<>();
-        for (int u = 0; u < n; u++) {
-            for (int v : gubGraph.getNeighborsOf(u)) {
-                if (u < v) {
-                    BoolVar p_uv = m.boolVar("pair_" + u + "_" + v);
-                    m.edgeChanneling(matchingVar, p_uv, u, v).post();
-                    m.arithm(p_uv, "<=", gm.getBenzenoidEdges()[u][v]).post();
-                    edgeBools.add(p_uv);
-                }
-            }
-        }
-        gm.setPairEdgeBools(edgeBools.toArray(new BoolVar[0]));
+        nbPentagons = model.intVar("nbPentagons", 0, n / 2);
+        nbHeptagons = model.intVar("nbHeptagons", 0, n / 2);
+        generalModel.setNbPentagonsVar(nbPentagons);
+        generalModel.setNbHeptagonsVar(nbHeptagons);
 
-        // 3. Variables nb pentagones / heptagones
-        nbPent = m.intVar("nbPentagons", 0, n);
-        nbHept = m.intVar("nbHeptagons", 0, n);
-        gm.setNbPentagonsVar(nbPent);
-        gm.setNbHeptagonsVar(nbHept);
-
-        // 4. Variables cycle_i ∈ {5,6,7}
         IntVar[] cycleVars = new IntVar[n];
-        for (int i = 0; i < n; i++) {
-            cycleVars[i] = m.intVar("cycle_" + i, new int[]{0, 5, 6, 7});
-        }
-        gm.setCycleVars(cycleVars);
-
-        System.out.println("[DEBUG] cycle57Pairs UB size = " + matchingVar.getNbMaxNodes());
+        for (int i = 0; i < n; i++)
+            cycleVars[i] = model.intVar("cycle_" + i, new int[]{0, 5, 6, 7});
+        generalModel.setCycleVars(cycleVars);
     }
 
     @Override
     public void postConstraints() {
-        GeneralModel gm = getGeneralModel();
-        Model m = gm.getChocoModel();
-
-        IntVar[] cycleVars = gm.getCycleVars();
+        GeneralModel generalModel = getGeneralModel();
+        Model model = generalModel.getChocoModel();
+        IntVar[] cycleVars = generalModel.getCycleVars();
+        BoolVar[] hexagonVars = generalModel.getHexBoolVars();
         int n = gubGraph.getNbMaxNodes();
 
-        // 1. Matching : max degré 1
-        m.maxDegree(matchingVar, 1).post();
+        // 1. Les paires forment un couplage inclus dans la molécule
+        model.subgraph(matchingVar, generalModel.getGraphVar()).post();
+        IntVar[] degrees = model.intVarArray("pairDegree", n, 0, 1);
+        model.degrees(matchingVar, degrees).post();
 
-        // 2. Matching ⊆ molécule
-        m.subgraph(matchingVar, gm.getGraphVar()).post();
+        // 2. Une paire apporte exactement un pentagone et un heptagone
+        model.nbEdges(matchingVar, nbPentagons).post();
+        model.arithm(nbPentagons, "=", nbHeptagons).post();
 
-        // 3. Nombre d’arêtes = nbPent = nbHept
-        m.nbEdges(matchingVar, nbPent).post();
-        m.arithm(nbPent, "=", nbHept).post();
-
-       // 4. Contraintes sur les paires : diff 6 et diff entre eux
+        // 3. Les deux cycles d'une paire sont l'un un pentagone, l'autre un heptagone
         for (int u = 0; u < n; u++) {
             for (int v : gubGraph.getNeighborsOf(u)) {
                 if (u < v) {
-                    BoolVar p_uv = m.boolVar("pairCycle_" + u + "_" + v);
-                    m.edgeChanneling(matchingVar, p_uv, u, v).post();
-                    m.ifThen(
-                            p_uv,
-                            m.and(
-                                    m.arithm(cycleVars[u], "!=", 6),
-                                    m.arithm(cycleVars[v], "!=", 6),
-                                    m.arithm(cycleVars[u], "!=", cycleVars[v])
-                            )
-                    );
-
-
+                    BoolVar pair = model.boolVar("pair_" + u + "_" + v);
+                    model.edgeChanneling(matchingVar, pair, u, v).post();
+                    model.ifThen(pair, model.arithm(cycleVars[u], "+", cycleVars[v], "=", 12));
                 }
             }
         }
-       // 5. Contraintes cycle_i = 6 si degré = 0
-        IntVar[] degVars = new IntVar[n];
-        for (int i = 0; i < n; i++) {
-            degVars[i] = m.intVar("deg_" + i, 0, 1);
-        }
-        m.degrees(matchingVar, degVars).post();
-
-
-// 7–8. Contraintes : xi <=> cycle_i app {5,6,7} ; xi = 0 <=> cycle_i = 0
-        IntVar[] xVars = gm.getHexBoolVars();
-        for (int i = 0; i < n; i++) {
-            // cycle_i   app {5,6,7}
-            m.ifThen(
-                    m.arithm(xVars[i], "=", 1),
-                    m.member(cycleVars[i], new int[]{5, 6, 7})
-            );
-            // cycle_i = 0 si x_i = 0
-            m.ifThen(
-                    m.arithm(xVars[i], "=", 0),
-                    m.arithm(cycleVars[i], "=", 0)
-            );
-            // cycle_i diff 0 <=> x_i = 1
-            m.ifThen(
-                    m.arithm(cycleVars[i], "!=", 0),
-                    m.arithm(xVars[i], "=", 1)
-            );
-        }
 
         for (int i = 0; i < n; i++) {
-            m.ifThen(
-                    m.arithm(degVars[i], "=", 1),
-                    m.arithm(cycleVars[i], "!=", 6)
-            );
+            // 4. cycle_i = 0 si et seulement si la cellule est vide
+            model.reifyXneC(cycleVars[i], 0, hexagonVars[i]);
+            // 5. Une cellule hors paire est vide ou hexagonale ; une cellule d'une paire ne l'est pas
+            Constraint outsidePairs = model.member(cycleVars[i], new int[]{0, 6});
+            model.ifThenElse(model.arithm(degrees[i], "=", 0), outsidePairs,
+                    model.member(cycleVars[i], new int[]{5, 7}));
         }
-
-        // 6. Bornes utilisateur (si activées)
-        /*if (targetPentagons > 0) {
-            m.arithm(nbPent, "=", targetPentagons).post();
-        }
-        if (targetHeptagons > 0) {
-            m.arithm(nbHept, "=", targetHeptagons).post();
-        }*/
-
-        System.out.println("[DEBUG] Cycle57MatchingConstraint postée (k=" + targetPentagons + ")");
     }
 
-    @Override public void addVariables()          { /* rien */ }
-    @Override public void changeSolvingStrategy() { /* rien */ }
-    @Override public void changeGraphVertices()   { /* rien */ }
+    @Override
+    public void addVariables() {
+        // DO_NOTHING
+    }
+
+    @Override
+    public void changeSolvingStrategy() {
+        // DO_NOTHING
+    }
+
+    @Override
+    public void changeGraphVertices() {
+        // DO_NOTHING
+    }
 }

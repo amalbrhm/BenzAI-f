@@ -18,10 +18,8 @@ public class PentagonNumberConstraint extends BenzAIConstraint {
         for (PropertyExpression expression : this.getExpressionList()) {
             String operator = ((BinaryNumericalExpression) expression).getOperator();
             int value = ((BinaryNumericalExpression) expression).getValue();
-            System.out.println("pentagons " + generalModel.getNbPentagonsVar() + " " + operator + " " + value);
             generalModel.getChocoModel().arithm(generalModel.getNbPentagonsVar(), operator, value).post();
         }
-        System.out.println(generalModel.getProblem().toString());
     }
 
     @Override

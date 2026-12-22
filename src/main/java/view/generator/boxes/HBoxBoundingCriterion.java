@@ -49,19 +49,12 @@ public abstract class HBoxBoundingCriterion extends HBoxModelCriterion {
 
 	@Override
 	public void assign(PropertyExpression propertyExpression) {
-		if (propertyExpression != null && propertyExpression instanceof BinaryNumericalExpression) {
-			BinaryNumericalExpression expression = (BinaryNumericalExpression) propertyExpression;
-			if (expression.getOperator() != null) {
-				getOperatorChoiceBox().getSelectionModel().select(expression.getOperator());
-			}
-			fieldValue.setText(String.valueOf(expression.getValue()));
-		} else {
-			fieldValue.setText("");
-			getOperatorChoiceBox().getSelectionModel().select("=");
-		}
+		BinaryNumericalExpression expression = (BinaryNumericalExpression) propertyExpression;
+		fieldValue.setText(String.valueOf(expression.getValue()));
+		getOperatorChoiceBox().getSelectionModel().select(expression.getOperator());
+		//System.out.println(getOperatorChoiceBox().getSelectionModel().getSelectedItem() + fieldValue.getText());
+		//updateValidity();
 	}
-
-
 
 	public ChoiceBox<String> getOperatorChoiceBox() {
 		return operatorChoiceBox;

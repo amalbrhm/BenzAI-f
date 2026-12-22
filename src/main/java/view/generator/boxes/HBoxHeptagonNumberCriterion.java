@@ -3,7 +3,6 @@ package view.generator.boxes;
 import generator.properties.model.ModelPropertySet;
 import generator.properties.model.expression.BinaryNumericalExpression;
 import view.generator.ChoiceBoxCriterion;
-import view.generator.boxes.HBoxBoundingCriterion;
 import view.primaryStage.ScrollPaneWithPropertyList;
 
 public class HBoxHeptagonNumberCriterion extends HBoxBoundingCriterion {
@@ -14,18 +13,14 @@ public class HBoxHeptagonNumberCriterion extends HBoxBoundingCriterion {
 
     @Override
     public void addPropertyExpression(ModelPropertySet modelPropertySet) {
-        if (isValid()
-                && getFieldValue().getText() != null
-                && !getFieldValue().getText().isEmpty()
-                && getOperatorChoiceBox().getValue() != null) {
-
-            modelPropertySet.getById("nbheptagons").addExpression(
-                    new BinaryNumericalExpression("nbheptagons",
-                            getOperatorChoiceBox().getValue(),
-                            Integer.decode(getFieldValue().getText()))
-            );
-        }
+        if (isValid())
+            modelPropertySet.getById("nbheptagons").addExpression(new BinaryNumericalExpression("nbheptagons",
+                    getOperatorChoiceBox().getValue(), Integer.decode(getFieldValue().getText())));
     }
 
-
+    /** Le nombre de cycles à 5 ou 7 ne borne pas la taille de la molécule. */
+    @Override
+    public boolean isBounding() {
+        return false;
+    }
 }

@@ -27,10 +27,7 @@ public class Benzenoid implements Comparable<Benzenoid> {
 
 	private final int nbCarbons;
 	private final int nbBonds;
-	// ajout
-	private int nbPentagons = 0;
-	private int nbHeptagons = 0;
-	// fin ajout
+	private int[] cycleSizes; // 5, 6 or 7 for each ring, null for a pure benzenoid
 	private final int nbHexagons;
   	private int benzdbId;
 	private int nbStraightEdges;
@@ -1292,12 +1289,27 @@ public class Benzenoid implements Comparable<Benzenoid> {
 		return benzdbId;
 	}
 
+	public void setCycleSizes(int[] cycleSizes) {
+		this.cycleSizes = cycleSizes;
+	}
+
+	/***
+	 * @return the number of vertices of ring i (6 unless it belongs to a pentagon/heptagon pair)
+	 */
+	public int getCycleSize(int i) {
+		return cycleSizes == null ? 6 : cycleSizes[i];
+	}
+
 	public int getNbPentagons() {
-		return nbPentagons;
+		return countCycles(5);
 	}
 
 	public int getNbHeptagons() {
-		return nbHeptagons;
+		return countCycles(7);
+	}
+
+	private int countCycles(int size) {
+		return cycleSizes == null ? 0 : (int) Arrays.stream(cycleSizes).filter(s -> s == size).count();
 	}
 
 }

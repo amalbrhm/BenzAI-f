@@ -18,10 +18,8 @@ public class HeptagonNumberConstraint extends BenzAIConstraint {
         for (PropertyExpression expression : this.getExpressionList()) {
             String operator = ((BinaryNumericalExpression) expression).getOperator();
             int value = ((BinaryNumericalExpression) expression).getValue();
-            System.out.println("heptagons " + generalModel.getNbHeptagonsVar() + " " + operator + " " + value);
             generalModel.getChocoModel().arithm(generalModel.getNbHeptagonsVar(), operator, value).post();
         }
-        System.out.println(generalModel.getProblem().toString());
     }
 
     @Override
