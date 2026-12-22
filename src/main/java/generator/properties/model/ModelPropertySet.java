@@ -18,6 +18,8 @@ public class ModelPropertySet extends PropertySet {
 		super();
 		setPropertyList(new ArrayList<>());
 		add(new HexagonNumberProperty());
+		add(new PentagonNumberProperty());
+		add(new HeptagonNumberProperty());
 		add(new CarbonNumberProperty());
 		add(new HydrogenNumberProperty());
 		add(new CatacondensedProperty());

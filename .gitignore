@@ -4,10 +4,10 @@
 .settings/*
 dependency-reduced-pom.xml
 config
+/constraints
 bin/*
 *.graph_coord
 results.txt
 .DS_Store
 .git
 .idea
-constraints

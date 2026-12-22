@@ -1,0 +1,199 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>BenzAI 5/7 · Générer des molécules par contraintes</title>
+<meta name="description" content="Extension du logiciel BenzAI : générer des molécules avec des cycles à 5 et 7 atomes grâce à la programmation par contraintes (Java, Choco Solver).">
+<link rel="icon" type="image/svg+xml" href="logo.svg">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<header class="hero">
+  <canvas id="lattice" aria-hidden="true"></canvas>
+  <div class="hero-content">
+    <div class="brand"><img src="logo.svg" alt="" width="56" height="56"><span>BenzAI<b>5/7</b></span></div>
+    <p class="kicker">Stage 2025 · Aix-Marseille Université · Programmation par contraintes · Chimie</p>
+    <h1>Générer des molécules<br><span class="accent">au-delà des hexagones</span></h1>
+    <p class="lead">Le logiciel BenzAI énumère les molécules faites d'hexagones de carbone. Cette extension lui apprend à remplacer des paires d'hexagones par un pentagone et un heptagone, et ouvre ainsi une famille de structures bien plus vaste.</p>
+    <div class="hero-stats">
+      <div><b>×42</b><span>structures à 6 cycles<br>(3 437 au lieu de 81)</span></div>
+      <div><b>16 / 16</b><span>listes identiques à celles d'un contrôle indépendant</span></div>
+      <div><b>0</b><span>doublon : chaque structure n'apparaît qu'une fois</span></div>
+      <div><b>4 354</b><span>structures à 7 cycles contenant une seule paire 5/7</span></div>
+    </div>
+    <div class="hero-actions">
+      <a class="btn primary" href="#atelier">Tester la solution</a>
+      <a class="btn ghost" href="#probleme">Comprendre le problème</a>
+      <a class="btn ghost" href="https://amalbrhm.github.io/">Voir mon portfolio ↗</a>
+    </div>
+  </div>
+</header>
+
+<nav class="topnav" id="topnav">
+  <a href="#" class="nav-logo" aria-label="Haut de page"><img src="logo.svg" alt="" width="28" height="28"></a>
+  <a href="#probleme">Problématique</a>
+  <a href="#but">But</a>
+  <a href="#modele">Modèle</a>
+  <a href="#atelier">Atelier</a>
+  <a href="#resultats">Résultats</a>
+  <a href="https://github.com/amalbrhm/BenzAI-f" class="gh">Code source</a>
+  <a href="https://amalbrhm.github.io/" class="portfolio">Mon portfolio ↗</a>
+</nav>
+
+<main>
+
+<section id="probleme" class="section">
+  <h2><span class="num">01</span> La problématique</h2>
+  <p class="intro">Les <strong>benzénoïdes</strong> sont des molécules planes faites d'hexagones de carbone accolés, comme de petits morceaux de graphène. BenzAI les génère toutes à partir de critères choisis par le chimiste. Mais le vrai graphène a des défauts, et beaucoup de molécules intéressantes contiennent aussi des cycles à 5 ou 7 atomes.</p>
+
+  <div class="playground">
+    <div class="pg-text">
+      <h3>L'exemple le plus simple</h3>
+      <p>Deux hexagones accolés forment le <strong>naphtalène</strong>, incolore. Déplacez un seul atome de carbone d'un cycle à l'autre : on obtient un pentagone et un heptagone. C'est l'<strong>azulène</strong>, d'un bleu intense.</p>
+      <p>Les deux molécules ont la même formule, C<sub>10</sub>H<sub>8</sub>. Seule la forme des cycles change.</p>
+    </div>
+    <div class="duo">
+      <div><svg id="duo-a" role="img" aria-label="Naphtalène : deux hexagones"></svg><p>Naphtalène</p></div>
+      <div class="to" aria-hidden="true">→</div>
+      <div><svg id="duo-b" role="img" aria-label="Azulène : un pentagone et un heptagone"></svg><p>Azulène</p></div>
+    </div>
+  </div>
+</section>
+
+<section id="but" class="section">
+  <h2><span class="num">02</span> Le but</h2>
+  <p class="intro">Le chimiste indique un nombre de cycles et un nombre de pentagones et d'heptagones. Le programme doit trouver toutes les structures possibles.</p>
+  <div class="cards three">
+    <article class="card">
+      <div class="icon" style="--c:var(--accent)"><svg viewBox="0 0 48 48"><path d="M16 9l8 4.6v9.2l-8 4.6-8-4.6v-9.2zM32 9l8 4.6v9.2l-8 4.6-8-4.6v-9.2zM24 22.800l8 4.600v9.200l-8 4.600-8-4.600v-9.200z"/></svg></div>
+      <h3>N'en oublier aucune</h3>
+      <p>Toutes les formes d'hexagones, et pour chacune toutes les façons d'y placer les paires.</p>
+    </article>
+    <article class="card">
+      <div class="icon" style="--c:var(--e)"><svg viewBox="0 0 48 48"><path d="M10 24a14 14 0 0 1 25-8.500M38 24a14 14 0 0 1-25 8.500M35 8v8h-8M13 40v-8h8"/></svg></div>
+      <h3>Ne pas en compter deux fois</h3>
+      <p>Une molécule tournée, retournée ou déplacée sur la grille reste la même molécule.</p>
+    </article>
+    <article class="card">
+      <div class="icon" style="--c:var(--r)"><svg viewBox="0 0 48 48"><path d="M8 12h32M8 24h32M8 36h32"/><circle class="fill" cx="18" cy="12" r="4"/><circle class="fill" cx="32" cy="24" r="4"/><circle class="fill" cx="14" cy="36" r="4"/></svg></div>
+      <h3>Rester combinable</h3>
+      <p>Les nouveaux critères s'ajoutent à l'interface de BenzAI, à côté du nombre d'hexagones.</p>
+    </article>
+  </div>
+</section>
+
+<section id="modele" class="section">
+  <h2><span class="num">03</span> Le modèle</h2>
+  <div class="model">
+    <div class="model-col">
+      <h3>Variables ajoutées</h3>
+      <p>Pour chaque case <code>i</code> de la grille : <code>cycle[i] ∈ {0, 5, 6, 7}</code>, où 0 veut dire « case vide ». Un graphe <code>paires</code> relie chaque pentagone à son heptagone.</p>
+      <h3>Contraintes</h3>
+      <ol class="constraints">
+        <li>Les paires relient deux cases voisines de la molécule.</li>
+        <li>Une case appartient à une paire au plus (<em>couplage</em>).</li>
+        <li><code>cycle[u] + cycle[v] = 12</code> pour chaque paire : un 5 et un 7.</li>
+        <li>Hors paire, une case occupée est un hexagone.</li>
+        <li>Nombre de paires = pentagones = heptagones.</li>
+      </ol>
+    </div>
+    <div class="model-col">
+      <h3>De la question à la liste</h3>
+      <div class="pipeline">
+        <div class="step"><b>Critères</b><span>cycles, paires</span></div>
+        <div class="arrow"></div>
+        <div class="step"><b>Choco Solver</b><span>modèle en Java</span></div>
+        <div class="arrow"></div>
+        <div class="step"><b>Symétries</b><span>12 orientations</span></div>
+        <div class="arrow"></div>
+        <div class="step"><b>Molécules</b><span>sans doublon</span></div>
+      </div>
+      <p class="note">La base vient de BenzAI : une molécule connexe et sans trou, posée sur une grille hexagonale. Ce modèle décrit la taille des cycles et leur voisinage. Il ne calcule ni la géométrie 3D ni la stabilité de la molécule.</p>
+    </div>
+  </div>
+</section>
+
+<section id="atelier" class="section labo">
+  <h2><span class="num">04</span> Atelier</h2>
+  <p class="intro">Parcourez les structures trouvées par Choco, ou construisez la vôtre. Les contraintes sont vérifiées à chaque clic, et la page cherche votre molécule dans la liste du solveur.</p>
+
+  <ol class="steps">
+    <li><b>1</b>Choisissez un nombre de cycles et de paires 5/7.</li>
+    <li><b>2</b>Cliquez sur une structure de la galerie, sous la grille.</li>
+    <li><b>3</b>Modifiez-la sur la grille avec les outils.</li>
+  </ol>
+
+  <div class="panel lab-top">
+    <div class="toolbar">
+      <label>Nombre de cycles <select id="sel-h"></select></label>
+      <label>Paires 5/7 <select id="sel-k"></select></label>
+      <div class="btn-group"><button class="btn primary" id="btn-recalc">Recalculer dans le navigateur</button></div>
+    </div>
+    <p class="count" id="count"></p>
+    <p class="recalc" id="recalc" aria-live="polite"></p>
+  </div>
+
+  <div class="lab-grid">
+    <div class="panel">
+      <div class="panel-head"><h3>Grille</h3><button class="btn ghost small" id="btn-clear">Tout effacer</button></div>
+      <svg id="grid" class="stage" viewBox="0 0 440 400" role="group" aria-label="Grille de cycles à modifier"></svg>
+      <div class="tools" id="tools">
+        <button class="tool" data-tool="6" aria-pressed="false"><i style="--c:#7c8cff"></i>Hexagone</button>
+        <button class="tool" data-tool="5" aria-pressed="true"><i style="--c:#38d1c5"></i>Pentagone</button>
+        <button class="tool" data-tool="7" aria-pressed="false"><i style="--c:#ffb547"></i>Heptagone</button>
+        <button class="tool" data-tool="0" aria-pressed="false">Gomme</button>
+      </div>
+    </div>
+    <div class="panel">
+      <div class="panel-head"><h3>Molécule</h3><span class="formula" id="formula"></span></div>
+      <svg id="molecule" class="stage" viewBox="0 0 440 400" role="img" aria-label="Structure de la molécule"></svg>
+      <p class="muted small" id="mol-note"></p>
+    </div>
+    <div class="side">
+      <div class="panel">
+        <div class="verdict" id="verdict" aria-live="polite"></div>
+        <ul class="st-constraints" id="checks"></ul>
+        <p class="match" id="match"></p>
+      </div>
+    </div>
+  </div>
+
+  <div class="panel gallery-panel">
+    <h3>Structures trouvées par Choco</h3>
+    <div class="gallery" id="gallery"></div>
+    <div class="pager"><button class="btn" id="prev">Précédent</button><span id="page" class="muted"></span><button class="btn" id="next">Suivant</button></div>
+  </div>
+</section>
+
+<section id="resultats" class="section">
+  <h2><span class="num">05</span> Résultats</h2>
+  <p class="intro">Chaque liste produite par Choco a été comparée à celle d'un second programme, écrit en Python sans solveur. Les 16 listes sont identiques.</p>
+  <div class="results">
+    <div class="panel">
+      <div class="panel-head"><h3>Structures selon le nombre de cycles</h3>
+        <div class="legend"><span><i class="sw benz"></i>hexagones seuls</span><span><i class="sw pair"></i>avec paires 5/7</span></div></div>
+      <div id="chart"></div>
+    </div>
+    <div class="panel">
+      <h3>Détail par recherche</h3>
+      <div class="table-wrap"><table id="table"><thead><tr><th>Cycles</th><th>Paires</th><th>Structures</th><th>Dessinables à plat</th><th>Temps</th><th>Contrôle</th></tr></thead><tbody></tbody></table></div>
+    </div>
+  </div>
+  <p class="takeaway"><strong>Dessinables à plat :</strong> un pentagone a besoin de deux côtés libres qui se suivent, et un heptagone d'un côté libre. Ce critère n'est pas dans le modèle Choco. Il est vérifié après coup et retient environ 9 structures sur 10.</p>
+  <p class="takeaway"><strong>Et la vitesse ?</strong> Pour simplement tout lister, l'énumération directe de cette page va plus vite que Choco. L'intérêt du modèle par contraintes est ailleurs : on peut lui ajouter des critères sans réécrire l'algorithme.</p>
+</section>
+
+</main>
+
+<footer>
+  <p>Extension de <a href="https://github.com/benzAI-team/BenzAI">BenzAI</a>, logiciel libre (GPL v3) de l'équipe BenzAI. Les cycles à 5 et 7 ont été ajoutés pendant mon stage de 2025.</p>
+  <p><img src="logo.svg" alt="" width="36" height="36" class="foot-logo"></p>
+  <p><a href="https://github.com/amalbrhm/BenzAI-f">Code source sur GitHub</a> · <a href="https://amalbrhm.github.io/">Mon portfolio</a></p>
+</footer>
+
+<script src="chem.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

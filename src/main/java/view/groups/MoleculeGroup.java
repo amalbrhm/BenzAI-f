@@ -1,6 +1,7 @@
 package view.groups;
 
 import javafx.scene.Group;
+import javafx.scene.paint.Color;
 import javafx.scene.text.Text;
 import javafx.scene.text.TextBoundsType;
 import benzenoid.Benzenoid;
@@ -10,6 +11,9 @@ import utils.HexNeighborhood;
 import java.util.ArrayList;
 
 public class MoleculeGroup extends Group {
+
+	private static final Color PENTAGON_COLOR = Color.web("#7fd8cf");
+	private static final Color HEPTAGON_COLOR = Color.web("#ffc874");
 
 	private double width;
 	private double height;
@@ -206,6 +210,11 @@ public class MoleculeGroup extends Group {
 
 		for (int i = 0; i < hexagons.length; i++) {
 			Hexagon2 hexagon = hexagons[i];
+			int cycleSize = molecule.getCycleSize(i);
+			if (cycleSize == 5)
+				hexagon.setFill(PENTAGON_COLOR);
+			else if (cycleSize == 7)
+				hexagon.setFill(HEPTAGON_COLOR);
 			this.getChildren().add(hexagon);
 
 			if (writeText) {
